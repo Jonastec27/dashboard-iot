@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Dashboard IoT Campo - DHT22</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; margin: 0; padding: 20px; color: #333; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; max-width: 1000px; margin: auto; }
+        .card { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); text-align: center; }
+        .value { font-size: 3em; font-weight: bold; margin: 10px 0; }
+        .temp { color: #ff5722; }
+        .humi { color: #03a9f4; }
+        .full-width { grid-column: 1 / -1; }
+        #status { font-size: 0.8em; color: #7f8c8d; margin-bottom: 20px; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <h1 style="text-align: center;">Monitoramento em Tempo Real</h1>
+    <div id="status">Conectando ao Broker...</div>
+
+    <div class="grid">
+        <div class="card">
+            <h3>Temperatura</h3>
+            <div id="temp-val" class="value temp">-- °C</div>
+        </div>
+
+        <div class="card">
+            <h3>Umidade</h3>
+            <div id="humi-val" class="value humi">-- %</div>
+        </div>
+
+        <div class="card full-width">
+            <canvas id="iotChart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        // Configuração do Gráfico com duas linhas
+        const ctx = document.getElementById('iotChart').getContext('2d');
+        const iotChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    { label: 'Temp °C', data: [], borderColor: '#ff5722', tension: 0.4 },
+                    { label: 'Umid %', data: [], borderColor: '#03a9f4', tension: 0.4 }
+                ]
+            },
+            options: { responsive: true, scales: { y: { beginAtZero: true } } }
+        });
+
+        // Configuração MQTT
+        const client = new Paho.MQTT.Client("broker.hivemq.com", 8000, "web_client_" + Math.random());
+
+        client.onMessageArrived = (msg) => {
+            const valor = parseFloat(msg.payloadString);
+            const agora = new Date().toLocaleTimeString();
+
+            if (msg.destinationName === "meu_topico_iot/temperatura") {
+                document.getElementById("temp-val").innerHTML = valor + " °C";
+                adicionarDado(0, valor, agora);
+            } else if (msg.destinationName === "meu_topico_iot/humidade") {
+                document.getElementById("humi-val").innerHTML = valor + " %";
+                adicionarDado(1, valor, agora);
+            }
+        };
+
+        function adicionarDado(datasetIndex, valor, tempo) {
+            const data = iotChart.data;
+            if (datasetIndex === 0) data.labels.push(tempo); // Adiciona tempo apenas uma vez
+            if (data.labels.length > 15) {
+                data.labels.shift();
+                data.datasets[0].data.shift();
+                data.datasets[1].data.shift();
+            }
+            data.datasets[datasetIndex].data.push(valor);
+            iotChart.update();
+        }
+
+        client.connect({
+            onSuccess: () => {
+                document.getElementById("status").innerHTML = "● Online - Recebendo dados";
+                client.subscribe("meu_topico_iot/temperatura");
+                client.subscribe("meu_topico_iot/humidade");
+            },
+            useSSL: false
+        });
+    </script>
+</body>
+</html>
